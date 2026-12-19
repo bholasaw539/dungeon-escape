@@ -112,20 +112,25 @@ export function Legends({ game }: { game: GameState }) {
 
 export function ActivityFeed({ game }: { game: GameState }) {
   const { address } = game
-  const [mine, setMine] = useState(false)
-  const { data, isLoading } = useActivity(mine ? address : undefined)
+  const [tab, setTab] = useState<'mine' | 'all' | null>(null)
+  // Show your own history first once a wallet is connected.
+  const mine = Boolean(address) && (tab ? tab === 'mine' : true)
+  const { data, isLoading } = useActivity(mine ? address : undefined, mine ? 15 : 8)
+  // A trapped run only reaches the history once it is closed onchain (when you start a new run), so show it here meanwhile.
+  const lostRun =
+    mine && game.run?.active && (game.pending?.status === 3 || game.pending?.status === 4) ? game.run : undefined
 
   return (
     <section className="glass-card rounded-3xl p-5">
       <div className="flex items-center justify-between">
-        <h3 className="display text-lg font-bold" style={{ color: 'var(--ink)' }}>Recent expeditions</h3>
+        <h3 className="display text-lg font-bold" style={{ color: 'var(--ink)' }}>{mine ? 'Your history' : 'Recent expeditions'}</h3>
         {address && (
           <div className="glass-inner flex rounded-full p-0.5 text-[11px] font-semibold">
             {[false, true].map((m) => (
               <button
                 key={String(m)}
                 type="button"
-                onClick={() => setMine(m)}
+                onClick={() => setTab(m ? 'mine' : 'all')}
                 className={clsx('min-h-8 rounded-full px-3 transition', mine === m ? 'text-white' : '')}
                 style={mine === m ? { background: 'var(--accent)' } : { color: 'var(--muted)' }}
               >
@@ -137,22 +142,49 @@ export function ActivityFeed({ game }: { game: GameState }) {
       </div>
       {isLoading ? (
         <div className="skeleton mt-3 h-24" />
-      ) : !data || data.length === 0 ? (
-        <p className="mt-3 text-sm text-pretty" style={{ color: 'var(--muted)' }}>No finished runs in the recent blocks yet.</p>
+      ) : (!data || data.length === 0) && !lostRun ? (
+        <p className="mt-3 text-sm text-pretty" style={{ color: 'var(--muted)' }}>
+          {mine ? 'No finished runs found in the last few hours.' : 'No finished runs in the recent blocks yet.'}
+        </p>
       ) : (
-        <ul className="mt-3 space-y-1.5">
-          {data.map((a) => {
-            const won = a.payout > 0n
+        <ul className="mt-3 max-h-96 space-y-1.5 overflow-y-auto pr-1">
+          {lostRun && (
+            <li className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs" style={{ background: 'rgba(186,43,76,0.08)' }}>
+              <span className="min-w-0">
+                <span className="block font-semibold" style={{ color: 'var(--ink)' }}>Trapped · room {lostRun.cleared + 1}</span>
+                <span className="mt-0.5 block tabular-nums" style={{ color: 'var(--subtle)' }}>
+                  Stake {fmtUsdc(lostRun.stake)} USDC · saved to history when you start a new run
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums" style={{ color: 'var(--danger)' }}>-{fmtUsdc(lostRun.stake)}</span>
+            </li>
+          )}
+          {(data ?? []).map((a) => {
+            const net = a.stake !== undefined ? a.payout - a.stake : undefined
+            const positive = net !== undefined ? net > 0n : a.payout > 0n
+            const neutral = net === 0n
+            const amount =
+              net === undefined
+                ? a.payout > 0n ? `+${fmtUsdc(a.payout)}` : 'Lost'
+                : net > 0n ? `+${fmtUsdc(net)}` : net === 0n ? '0.00' : `-${fmtUsdc(-net)}`
+            const when = a.timestamp
+              ? new Date(a.timestamp * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+              : undefined
             return (
               <li key={`${a.txHash}-${a.runId}`} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs" style={{ background: 'rgba(255,255,255,0.45)' }}>
                 <span className="min-w-0">
-                  <span className="mono">{shortAddress(a.player)}</span>
-                  <span className="ml-2" style={{ color: 'var(--muted)' }}>
+                  <span className="block font-semibold" style={{ color: 'var(--ink)' }}>
+                    {!mine && <span className="mono mr-2 font-normal">{shortAddress(a.player)}</span>}
                     {OUTCOME_LABEL[a.outcome] ?? 'Finished'} · {a.outcome === 0 ? `room ${a.roomsCleared + 1}` : `${a.roomsCleared}/${ROOMS} rooms`}
                   </span>
+                  <span className="mt-0.5 block tabular-nums" style={{ color: 'var(--subtle)' }}>
+                    {a.stake !== undefined ? `Stake ${fmtUsdc(a.stake)} USDC` : 'Stake n/a'}
+                    {a.outcome !== 0 && a.payout > 0n ? ` · Paid ${fmtUsdc(a.payout)}` : ''}
+                    {when ? ` · ${when}` : ''}
+                  </span>
                 </span>
-                <a href={buildTxExplorerUrl(CHAIN_ID, a.txHash)} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 font-semibold tabular-nums hover:underline" style={{ color: won ? 'var(--success)' : 'var(--danger)' }}>
-                  {won ? `+${fmtUsdc(a.payout)}` : 'Lost'}
+                <a href={buildTxExplorerUrl(CHAIN_ID, a.txHash)} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 font-semibold tabular-nums hover:underline" style={{ color: neutral ? 'var(--muted)' : positive ? 'var(--success)' : 'var(--danger)' }}>
+                  {amount}
                   <ExternalLink className="size-3 opacity-60" />
                 </a>
               </li>
