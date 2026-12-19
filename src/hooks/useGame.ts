@@ -63,7 +63,7 @@ export interface TxState {
 const IDLE: TxState = { status: 'idle', label: '' }
 
 function useBlockClock() {
-  const { data: blockNumber } = useBlockNumber({ chainId: CHAIN_ID, watch: { pollingInterval: 1000 } })
+  const { data: blockNumber } = useBlockNumber({ chainId: CHAIN_ID, watch: { pollingInterval: 2000 } })
   const samples = useRef<{ n: number; t: number }[]>([])
   const [msPerBlock, setMsPerBlock] = useState<number | undefined>()
 
@@ -107,7 +107,7 @@ export function useGame() {
       { ...game, functionName: 'totalPaidOut' },
       { ...game, functionName: 'totalEscapes' },
     ],
-    query: { refetchInterval: 3000 },
+    query: { refetchInterval: 5000 },
   })
 
   const multiplierReads = useReadContracts({
@@ -127,13 +127,13 @@ export function useGame() {
       { address: USDC_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [player], chainId: CHAIN_ID },
       { address: USDC_ADDRESS, abi: erc20Abi, functionName: 'allowance', args: [player, GAME_ADDRESS], chainId: CHAIN_ID },
     ],
-    query: { enabled: Boolean(address), refetchInterval: 1500 },
+    query: { enabled: Boolean(address), refetchInterval: 2500 },
   })
 
   const legendsRead = useReadContract({
     ...game,
     functionName: 'getLegends',
-    query: { refetchInterval: 10_000 },
+    query: { refetchInterval: 15_000 },
   })
 
   const v = vaultReads.data

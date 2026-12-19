@@ -16,7 +16,8 @@ export const config = createConfig({
   chains: [arcTestnet, mainnet], // mainnet needed for ENS resolution
   connectors: [injected()],
   transports: {
-    [arcTestnet.id]: http(),
+    // Batch JSON-RPC calls into one HTTP request and retry politely: the public RPC rate limits bursts.
+    [arcTestnet.id]: http(undefined, { batch: { wait: 30 }, retryCount: 5, retryDelay: 500 }),
     [mainnet.id]: http(), // ENS resolution uses mainnet
   },
 })
